@@ -47,6 +47,8 @@ import {
   CalendarDays,
   Zap,
 } from "lucide-react"
+import { createFolder, fetchFolders } from "./services/folders"
+import { createTask, deleteTask, fetchTasks, updateTask } from "./services/tasks"
 
 type TaskType = "task" | "note" | "follow-up"
 type TaskStatus = "todo" | "in-progress" | "completed" | "waiting" | "blocked"
@@ -71,7 +73,7 @@ interface Task {
   notes: string
   folderId: string
   tags: string[]
-  estimatedHours?: number
+  estimatedHours?: number | undefined
   isStarred: boolean
   createdAt: string
   updatedAt: string
@@ -119,101 +121,8 @@ const folderColors = [
 const commonTags = ["urgent", "meeting", "review", "bug", "feature", "design", "research", "planning"]
 
 export default function TaskManager() {
-  const [folders, setFolders] = useState<TaskFolder[]>([
-    { id: "work", name: "Work", color: "bg-blue-100 text-blue-800", createdAt: "2024-01-01" },
-    { id: "personal", name: "Personal", color: "bg-green-100 text-green-800", createdAt: "2024-01-01" },
-    { id: "side-project", name: "Side Project", color: "bg-purple-100 text-purple-800", createdAt: "2024-01-01" },
-  ])
-
-  const [tasks, setTasks] = useState<Task[]>([
-    {
-      id: "1",
-      title: "Design new landing page",
-      description: "Create wireframes and mockups for the new product landing page",
-      type: "task",
-      status: "waiting",
-      priority: "high",
-      dueDate: "2024-02-15",
-      dependencies: [
-        { id: "d1", person: "Rafik", task: "Backend API for user data", completed: false },
-        { id: "d2", person: "Sarah Chen", task: "Content copy and images", completed: true },
-      ],
-      notes: "Waiting for backend API before I can complete the user dashboard section.",
-      folderId: "work",
-      tags: ["design", "urgent"],
-      estimatedHours: 8,
-      isStarred: true,
-      createdAt: "2024-02-01",
-      updatedAt: "2024-02-01",
-    },
-    {
-      id: "2",
-      title: "Follow up with client feedback",
-      description: "Address concerns raised in yesterday's meeting",
-      type: "follow-up",
-      status: "todo",
-      priority: "urgent",
-      dueDate: "2024-02-08", // Overdue
-      dependencies: [
-        { id: "d3", person: "Mike Johnson", task: "Provide detailed requirements document", completed: false },
-      ],
-      notes: "Need Mike to clarify the specific UX changes they want.",
-      folderId: "work",
-      tags: ["meeting", "urgent"],
-      estimatedHours: 2,
-      isStarred: false,
-      createdAt: "2024-02-01",
-      updatedAt: "2024-02-01",
-    },
-    {
-      id: "3",
-      title: "Research competitor pricing",
-      description: "Analyze market positioning and pricing strategies",
-      type: "note",
-      status: "completed",
-      priority: "medium",
-      dependencies: [],
-      notes: "Completed analysis. Found interesting insights about freemium models.",
-      folderId: "work",
-      tags: ["research"],
-      estimatedHours: 4,
-      isStarred: false,
-      createdAt: "2024-01-28",
-      updatedAt: "2024-01-30",
-    },
-    {
-      id: "4",
-      title: "Plan weekend trip",
-      description: "Research destinations and book accommodation",
-      type: "task",
-      status: "todo",
-      priority: "low",
-      dependencies: [],
-      notes: "",
-      folderId: "personal",
-      tags: ["planning"],
-      estimatedHours: 3,
-      isStarred: false,
-      createdAt: "2024-02-01",
-      updatedAt: "2024-02-01",
-    },
-    {
-      id: "5",
-      title: "Build portfolio website",
-      description: "Create a personal portfolio to showcase projects",
-      type: "task",
-      status: "in-progress",
-      priority: "medium",
-      dependencies: [],
-      notes: "Using Next.js and Tailwind CSS",
-      folderId: "side-project",
-      tags: ["development"],
-      estimatedHours: 20,
-      isStarred: true,
-      createdAt: "2024-01-25",
-      updatedAt: "2024-02-01",
-    },
-  ])
+  const [folders, setFolders] = useState<TaskFolder[]>([])
+  const [tasks, setTasks] = useState<Task[]>([])
 
   const [selectedFolderId, setSelectedFolderId] = useState<string>("work")
   const [selectedTasks, setSelectedTasks] = useState<string[]>([])
@@ -235,6 +144,36 @@ export default function TaskManager() {
   const [quickAddText, setQuickAddText] = useState("")
 
   const quickAddRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    async function loadFolders() {
+      try {
+          const folders = await fetchFolders();
+          if(folders){
+            setFolders(folders);
+            setSelectedFolderId(folders[0].id);
+          }
+          console.log('Folders loaded:', folders);
+      } catch (error) {
+          console.error('Error loading folders:', error);
+      }
+    }
+
+    async function loadTasks() {
+      try {
+          const tasks = await fetchTasks();
+          if(tasks){
+            setTasks(tasks);
+          }
+          console.log('Tasks loaded:', tasks);
+      } catch (error) {
+          console.error('Error loading taks:', error);
+      }
+    }
+
+    loadFolders()
+    loadTasks()
+  },[])
 
   const [newTask, setNewTask] = useState({
     title: "",
@@ -265,7 +204,7 @@ export default function TaskManager() {
   }, [quickAddOpen])
 
   useEffect(() => {
-    setNewTask((prev) => ({ ...prev, folderId: selectedFolderId }))
+    setNewTask((prev: any) => ({ ...prev, folderId: selectedFolderId }))
   }, [selectedFolderId])
 
   useEffect(() => {
@@ -281,7 +220,7 @@ export default function TaskManager() {
       }
       if (e.key === "a" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
-        const allTaskIds = filteredTasks.map((task) => task.id)
+        const allTaskIds = filteredTasks.map((task: { id: any }) => task.id)
         setSelectedTasks(allTaskIds)
       }
     }
@@ -290,8 +229,8 @@ export default function TaskManager() {
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [])
 
-  const selectedFolder = folders.find((f) => f.id === selectedFolderId)
-  const folderTasks = tasks.filter((task) => task.folderId === selectedFolderId)
+  const selectedFolder = folders.find((f: { id: any }) => f.id === selectedFolderId)
+  const folderTasks = tasks.filter((task: { folderId: any }) => task.folderId === selectedFolderId)
 
   const isOverdue = (dueDate: string) => {
     return new Date(dueDate) < new Date() && new Date(dueDate).toDateString() !== new Date().toDateString()
@@ -312,19 +251,19 @@ export default function TaskManager() {
   }
 
   const allTags = useMemo(() => {
-    const taskTags = tasks.flatMap((task) => task.tags)
+    const taskTags = tasks.flatMap((task: { tags: any }) => task.tags)
     return [...new Set([...commonTags, ...taskTags])].sort()
   }, [tasks])
 
   const filteredTasks = useMemo(() => {
-    let filtered = folderTasks.filter((task) => {
+    let filtered = folderTasks.filter((task: { title: string; description: string; notes: string; tags: any[]; dependencies: { person: string; task: string }[]; status: any; type: any; priority: any; dueDate: string; isStarred: any }) => {
       const matchesSearch =
         task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         task.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
         task.notes.toLowerCase().includes(searchTerm.toLowerCase()) ||
         task.tags.some((tag) => tag.toLowerCase().includes(searchTerm.toLowerCase())) ||
         task.dependencies.some(
-          (dep) =>
+          (dep: { person: string; task: string }) =>
             dep.person.toLowerCase().includes(searchTerm.toLowerCase()) ||
             dep.task.toLowerCase().includes(searchTerm.toLowerCase()),
         )
@@ -447,7 +386,9 @@ export default function TaskManager() {
       updatedAt: new Date().toISOString(),
     }
 
-    setTasks((prev) => [task, ...prev])
+    createTask(task)
+
+    setTasks((prev: any) => [task, ...prev])
     setQuickAddText("")
     setQuickAddOpen(false)
   }
@@ -463,7 +404,9 @@ export default function TaskManager() {
       updatedAt: new Date().toISOString(),
     }
 
-    setTasks((prev) => [task, ...prev])
+    createTask(task)
+
+    setTasks((prev: any) => [task, ...prev])
     setNewTask({
       title: "",
       description: "",
@@ -490,37 +433,40 @@ export default function TaskManager() {
       createdAt: new Date().toISOString(),
     }
 
-    setFolders((prev) => [...prev, folder])
+    createFolder(folder)
+
+    setFolders((prev: any) => [...prev, folder])
     setNewFolder({ name: "", color: folderColors[0] })
     setIsFolderDialogOpen(false)
   }
 
   const handleUpdateTask = (taskId: string, updates: Partial<Task>) => {
-    setTasks((prev) =>
-      prev.map((task) => (task.id === taskId ? { ...task, ...updates, updatedAt: new Date().toISOString() } : task)),
+    setTasks((prev: any) =>
+      prev.map((task: any) => (task.id === taskId ? { ...task, ...updates, updatedAt: new Date().toISOString() } : task)),
     )
   }
 
   const handleBulkUpdate = (updates: Partial<Task>) => {
-    selectedTasks.forEach((taskId) => {
+    selectedTasks.forEach((taskId: any) => {
       handleUpdateTask(taskId, updates)
     })
     setSelectedTasks([])
   }
 
   const handleDeleteTask = (taskId: string) => {
-    setTasks((prev) => prev.filter((task) => task.id !== taskId))
+    deleteTask(taskId)
+    setTasks((prev: any) => prev.filter((task: any) => task.id !== taskId))
   }
 
   const handleBulkDelete = () => {
-    setTasks((prev) => prev.filter((task) => !selectedTasks.includes(task.id)))
+    setTasks((prev: any) => prev.filter((task: any) => !selectedTasks.includes(task.id)))
     setSelectedTasks([])
   }
 
   const handleDeleteFolder = (folderId: string) => {
-    const targetFolderId = folders.find((f) => f.id !== folderId)?.id || "work"
-    setTasks((prev) => prev.map((task) => (task.folderId === folderId ? { ...task, folderId: targetFolderId } : task)))
-    setFolders((prev) => prev.filter((f) => f.id !== folderId))
+    const targetFolderId = folders.find((f: any) => f.id !== folderId)?.id || "work"
+    setTasks((prev: any) => prev.map((task: any) => (task.folderId === folderId ? { ...task, folderId: targetFolderId } : task)))
+    setFolders((prev: any) => prev.filter((f: any) => f.id !== folderId))
     if (selectedFolderId === folderId) {
       setSelectedFolderId(targetFolderId)
     }
@@ -548,6 +494,20 @@ export default function TaskManager() {
     if (!editingTask || !newTask.title.trim()) return
 
     handleUpdateTask(editingTask.id, {
+      title: newTask.title,
+      description: newTask.description,
+      type: newTask.type,
+      status: newTask.status,
+      priority: newTask.priority,
+      dueDate: newTask.dueDate || undefined,
+      dependencies: newTask.dependencies,
+      notes: newTask.notes,
+      folderId: newTask.folderId,
+      tags: newTask.tags,
+      estimatedHours: newTask.estimatedHours,
+    })
+
+    updateTask(editingTask.id, {
       title: newTask.title,
       description: newTask.description,
       type: newTask.type,
@@ -593,7 +553,7 @@ export default function TaskManager() {
       completed: false,
     }
 
-    setNewTask((prev) => ({
+    setNewTask((prev: any) => ({
       ...prev,
       dependencies: [...prev.dependencies, dependency],
     }))
@@ -602,16 +562,16 @@ export default function TaskManager() {
   }
 
   const removeDependency = (dependencyId: string) => {
-    setNewTask((prev) => ({
+    setNewTask((prev: any) => ({
       ...prev,
-      dependencies: prev.dependencies.filter((dep) => dep.id !== dependencyId),
+      dependencies: prev.dependencies.filter((dep: { id: string }) => dep.id !== dependencyId),
     }))
   }
 
   const addTag = () => {
     if (!newTag.trim() || newTask.tags.includes(newTag.trim())) return
 
-    setNewTask((prev) => ({
+    setNewTask((prev: any) => ({
       ...prev,
       tags: [...prev.tags, newTag.trim()],
     }))
@@ -620,15 +580,15 @@ export default function TaskManager() {
   }
 
   const removeTag = (tagToRemove: string) => {
-    setNewTask((prev) => ({
+    setNewTask((prev: any) => ({
       ...prev,
-      tags: prev.tags.filter((tag) => tag !== tagToRemove),
+      tags: prev.tags.filter((tag: string) => tag !== tagToRemove),
     }))
   }
 
   const toggleDependency = (taskId: string, dependencyId: string) => {
-    setTasks((prev) =>
-      prev.map((task) => {
+    setTasks((prev: any) =>
+      prev.map((task: { id: string; dependencies: any[] }) => {
         if (task.id === taskId) {
           const updatedDependencies = task.dependencies.map((dep) =>
             dep.id === dependencyId ? { ...dep, completed: !dep.completed } : dep,
@@ -641,7 +601,7 @@ export default function TaskManager() {
   }
 
   const toggleTaskSelection = (taskId: string) => {
-    setSelectedTasks((prev) => (prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]))
+    setSelectedTasks((prev: any) => (prev.includes(taskId) ? prev.filter((id: string) => id !== taskId) : [...prev, taskId]))
   }
 
   const createFollowUp = (originalTask: Task) => {
@@ -663,7 +623,7 @@ export default function TaskManager() {
       updatedAt: new Date().toISOString(),
     }
 
-    setTasks((prev) => [followUpTask, ...prev])
+    setTasks((prev: any) => [followUpTask, ...prev])
   }
 
   const duplicateTask = (task: Task) => {
@@ -678,7 +638,7 @@ export default function TaskManager() {
       updatedAt: new Date().toISOString(),
     }
 
-    setTasks((prev) => [duplicatedTask, ...prev])
+    setTasks((prev: any) => [duplicatedTask, ...prev])
   }
 
   const getStatusIcon = (status: TaskStatus) => {
@@ -702,10 +662,10 @@ export default function TaskManager() {
   }
 
   const getTaskCounts = (folderId: string) => {
-    const folderTasks = tasks.filter((task) => task.folderId === folderId)
-    const completed = folderTasks.filter((task) => task.status === "completed").length
+    const folderTasks = tasks.filter((task: { folderId: string }) => task.folderId === folderId)
+    const completed = folderTasks.filter((task: { status: string }) => task.status === "completed").length
     const total = folderTasks.length
-    const overdue = folderTasks.filter((task) => task.dueDate && isOverdue(task.dueDate)).length
+    const overdue = folderTasks.filter((task: { dueDate: string }) => task.dueDate && isOverdue(task.dueDate)).length
     return { completed, total, overdue }
   }
 
@@ -765,7 +725,7 @@ export default function TaskManager() {
                       <Input
                         id="folderName"
                         value={newFolder.name}
-                        onChange={(e) => setNewFolder((prev) => ({ ...prev, name: e.target.value }))}
+                        onChange={(e) => setNewFolder((prev: any) => ({ ...prev, name: e.target.value }))}
                         className="border-gray-200 shadow-none focus-visible:ring-0"
                         placeholder="Folder name..."
                       />
@@ -776,7 +736,7 @@ export default function TaskManager() {
                         {folderColors.map((color) => (
                           <button
                             key={color}
-                            onClick={() => setNewFolder((prev) => ({ ...prev, color }))}
+                            onClick={() => setNewFolder((prev: any) => ({ ...prev, color }))}
                             className={`w-8 h-8 rounded border-2 ${color} ${
                               newFolder.color === color ? "border-gray-400" : "border-transparent"
                             }`}
@@ -809,29 +769,33 @@ export default function TaskManager() {
                 const progress = getFolderProgress(folder.id)
                 return (
                   <div key={folder.id} className="group">
-                    <button
-                      onClick={() => setSelectedFolderId(folder.id)}
-                      className={`w-full flex items-center gap-3 p-3 rounded-lg text-left hover:bg-gray-50 transition-colors ${
+                    <div
+                      className={`w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition-colors ${
                         selectedFolderId === folder.id ? "bg-gray-50" : ""
                       }`}
                     >
-                      {selectedFolderId === folder.id ? (
-                        <FolderOpen className="w-4 h-4 text-gray-600" />
-                      ) : (
-                        <Folder className="w-4 h-4 text-gray-600" />
-                      )}
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <div className="font-medium text-gray-900">{folder.name}</div>
-                          {overdue > 0 && (
-                            <Badge className="bg-red-100 text-red-800 text-xs border-0 px-1.5 py-0.5">{overdue}</Badge>
-                          )}
+                      <button
+                        onClick={() => setSelectedFolderId(folder.id)}
+                        className="flex items-center gap-3 flex-1 text-left"
+                      >
+                        {selectedFolderId === folder.id ? (
+                          <FolderOpen className="w-4 h-4 text-gray-600" />
+                        ) : (
+                          <Folder className="w-4 h-4 text-gray-600" />
+                        )}
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <div className="font-medium text-gray-900">{folder.name}</div>
+                            {overdue > 0 && (
+                              <Badge className="bg-red-100 text-red-800 text-xs border-0 px-1.5 py-0.5">{overdue}</Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-gray-500 mb-1">
+                            {completed}/{total} completed
+                          </div>
+                          {total > 0 && <Progress value={progress} className="h-1" />}
                         </div>
-                        <div className="text-xs text-gray-500 mb-1">
-                          {completed}/{total} completed
-                        </div>
-                        {total > 0 && <Progress value={progress} className="h-1" />}
-                      </div>
+                      </button>
                       <Badge className={`${folder.color} text-xs border-0`}>{total}</Badge>
                       {folders.length > 1 && (
                         <DropdownMenu>
@@ -840,7 +804,6 @@ export default function TaskManager() {
                               variant="ghost"
                               size="sm"
                               className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100"
-                              onClick={(e) => e.stopPropagation()}
                             >
                               <MoreHorizontal className="w-3 h-3" />
                             </Button>
@@ -852,7 +815,7 @@ export default function TaskManager() {
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
-                    </button>
+                    </div>
                   </div>
                 )
               })}
@@ -977,7 +940,7 @@ export default function TaskManager() {
                           <Input
                             id="title"
                             value={newTask.title}
-                            onChange={(e) => setNewTask((prev) => ({ ...prev, title: e.target.value }))}
+                            onChange={(e) => setNewTask((prev: any) => ({ ...prev, title: e.target.value }))}
                             className="border-gray-200 shadow-none focus-visible:ring-0"
                           />
                         </div>
@@ -989,7 +952,7 @@ export default function TaskManager() {
                           <Textarea
                             id="description"
                             value={newTask.description}
-                            onChange={(e) => setNewTask((prev) => ({ ...prev, description: e.target.value }))}
+                            onChange={(e) => setNewTask((prev: any) => ({ ...prev, description: e.target.value }))}
                             rows={3}
                             className="border-gray-200 shadow-none focus-visible:ring-0 resize-none"
                           />
@@ -1000,7 +963,7 @@ export default function TaskManager() {
                             <Label className="text-sm text-gray-700">Folder</Label>
                             <Select
                               value={newTask.folderId}
-                              onValueChange={(value) => setNewTask((prev) => ({ ...prev, folderId: value }))}
+                              onValueChange={(value) => setNewTask((prev: any) => ({ ...prev, folderId: value }))}
                             >
                               <SelectTrigger className="border-gray-200 shadow-none">
                                 <SelectValue />
@@ -1019,7 +982,7 @@ export default function TaskManager() {
                             <Label className="text-sm text-gray-700">Type</Label>
                             <Select
                               value={newTask.type}
-                              onValueChange={(value: TaskType) => setNewTask((prev) => ({ ...prev, type: value }))}
+                              onValueChange={(value: TaskType) => setNewTask((prev: any) => ({ ...prev, type: value }))}
                             >
                               <SelectTrigger className="border-gray-200 shadow-none">
                                 <SelectValue />
@@ -1036,7 +999,7 @@ export default function TaskManager() {
                             <Label className="text-sm text-gray-700">Status</Label>
                             <Select
                               value={newTask.status}
-                              onValueChange={(value: TaskStatus) => setNewTask((prev) => ({ ...prev, status: value }))}
+                              onValueChange={(value: TaskStatus) => setNewTask((prev: any) => ({ ...prev, status: value }))}
                             >
                               <SelectTrigger className="border-gray-200 shadow-none">
                                 <SelectValue />
@@ -1056,7 +1019,7 @@ export default function TaskManager() {
                             <Select
                               value={newTask.priority}
                               onValueChange={(value: TaskPriority) =>
-                                setNewTask((prev) => ({ ...prev, priority: value }))
+                                setNewTask((prev: any) => ({ ...prev, priority: value }))
                               }
                             >
                               <SelectTrigger className="border-gray-200 shadow-none">
@@ -1082,7 +1045,7 @@ export default function TaskManager() {
                               step="0.5"
                               value={newTask.estimatedHours || ""}
                               onChange={(e) =>
-                                setNewTask((prev) => ({
+                                setNewTask((prev: any) => ({
                                   ...prev,
                                   estimatedHours: e.target.value ? Number.parseFloat(e.target.value) : undefined,
                                 }))
@@ -1100,7 +1063,7 @@ export default function TaskManager() {
                             id="dueDate"
                             type="date"
                             value={newTask.dueDate}
-                            onChange={(e) => setNewTask((prev) => ({ ...prev, dueDate: e.target.value }))}
+                            onChange={(e) => setNewTask((prev: any) => ({ ...prev, dueDate: e.target.value }))}
                             className="border-gray-200 shadow-none focus-visible:ring-0"
                           />
                         </div>
@@ -1151,7 +1114,7 @@ export default function TaskManager() {
                                   variant="ghost"
                                   size="sm"
                                   className="h-6 px-2 text-xs text-gray-500 hover:text-gray-700"
-                                  onClick={() => setNewTask((prev) => ({ ...prev, tags: [...prev.tags, tag] }))}
+                                  onClick={() => setNewTask((prev: any) => ({ ...prev, tags: [...prev.tags, tag] }))}
                                 >
                                   {tag}
                                 </Button>
@@ -1182,7 +1145,7 @@ export default function TaskManager() {
                                       {teamMembers.map((member) => (
                                         <CommandItem
                                           key={member}
-                                          onSelect={() => setNewDependency((prev) => ({ ...prev, person: member }))}
+                                          onSelect={() => setNewDependency((prev: any) => ({ ...prev, person: member }))}
                                         >
                                           {member}
                                         </CommandItem>
@@ -1195,7 +1158,7 @@ export default function TaskManager() {
                             <Input
                               placeholder="What they need to do..."
                               value={newDependency.task}
-                              onChange={(e) => setNewDependency((prev) => ({ ...prev, task: e.target.value }))}
+                              onChange={(e) => setNewDependency((prev: any) => ({ ...prev, task: e.target.value }))}
                               className="flex-1 border-gray-200 shadow-none focus-visible:ring-0"
                             />
                             <Button
@@ -1240,7 +1203,7 @@ export default function TaskManager() {
                           <Textarea
                             id="notes"
                             value={newTask.notes}
-                            onChange={(e) => setNewTask((prev) => ({ ...prev, notes: e.target.value }))}
+                            onChange={(e) => setNewTask((prev: any) => ({ ...prev, notes: e.target.value }))}
                             rows={3}
                             className="border-gray-200 shadow-none focus-visible:ring-0 resize-none"
                           />
